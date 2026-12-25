@@ -8,8 +8,8 @@
   var G = { x: 58, y: 92, w: 284, h: 152 };
   var SPOT = { x: 200, y: 470 };
 
-  var AR = ['٠','١','٢','٣','٤','٥','٦','٧','٨','٩'];
-  function ar(n) { return String(n).split('').map(function (c) { return AR[+c] || c; }).join(''); }
+  // Western digits: unambiguous on every phone and font
+  function ar(n) { return String(n); }
 
   var el = {
     myScore: document.getElementById('myScore'),
@@ -228,7 +228,10 @@
   window.__start = start;
   window.__ar = ar;
   window.__shootAt = function (x, y) { playerShoot(x, y); };
-  window.__state = function () { return { phase: S.phase, turn: S.turn, my: S.my, opp: S.opp, round: S.round, sudden: S.sudden }; };
+  window.__state = function () {
+    return { phase: S.phase, turn: S.turn, my: S.my, opp: S.opp, round: S.round, sudden: S.sudden,
+      myKicks: S.myKicks.slice(), oppKicks: S.oppKicks.slice() };
+  };
 
   // ---------- HUD ----------
   function dots(container, kicks, count, isNow) {
