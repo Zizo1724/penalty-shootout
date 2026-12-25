@@ -341,6 +341,7 @@
   }
 
   function nextTurn() {
+    S.ball.t = 0; S.ball.tx = SPOT.x; S.ball.ty = SPOT.y; render();
     if (S.sudden) S.round = Math.max(5, Math.min(S.myKicks.length, S.oppKicks.length)) + 1;
     // alternate: me first in each round
     if (S.myKicks.length <= S.oppKicks.length) { S.turn = 'me'; S.phase = 'aim'; hud(); say('دورك… سدد الآن', false); }
