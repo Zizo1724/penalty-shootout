@@ -295,11 +295,26 @@
     })(performance.now());
   }
 
+  function animateRest(nx, ny, dur) {
+    var sx = S.ball.tx, sy = S.ball.ty, t0 = performance.now();
+    S.ball.t = 1;
+    (function step(now) {
+      var p = Math.min(1, (now - t0) / dur);
+      S.ball.tx = sx + (nx - sx) * p;
+      S.ball.ty = sy + (ny - sy) * p;
+      render();
+      if (p < 1) requestAnimationFrame(step);
+    })(performance.now());
+  }
+
   function settle(r, byMe) {
     var outcome = r.out === 'goal' ? 'goal' : 'miss';
     var decisive = false;
     if (byMe) { S.myKicks.push(outcome); if (outcome === 'goal') S.my++; }
     else { S.oppKicks.push(outcome); if (outcome === 'goal') S.opp++; }
+
+    if (r.out === 'save') animateRest(S.keeper.tx + 26, G.y + G.h + 34, 320);
+    else if (r.out === 'miss') animateRest(S.ball.tx, Math.min(H - 20, S.ball.ty + 26), 320);
 
     var line;
     if (byMe) {
