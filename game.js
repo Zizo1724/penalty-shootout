@@ -51,6 +51,67 @@
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   function load(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
 
+  // ---------- commentator voice (Mazen's recordings) ----------
+  var SFX = {
+    preshot: 'preshot.mp3', save: 'save.mp3', wide: 'wide.mp3', post: 'post.mp3',
+    win: 'win.mp3', goal: ['goal-a.mp3', 'goal-b.mp3']
+  };
+  var AC = null, BUF = {}, LOADING = {}, SOURCES = [], PLAY_UNTIL = 0, FALLBACK = {};
+  function initAudio() {
+    if (AC) { if (AC.state === 'suspended' && AC.resume) AC.resume(); return; }
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    try { AC = new Ctx(); } catch (e) { AC = null; return; }
+    if (AC.state === 'suspended' && AC.resume) AC.resume();
+    Object.keys(SFX).forEach(function (k) {
+      var v = SFX[k];
+      (Array.isArray(v) ? v : [v]).forEach(loadBuf);
+    });
+  }
+  function loadBuf(url) {
+    if (!AC || BUF[url] || LOADING[url]) return;
+    LOADING[url] = 1;
+    fetch(url).then(function (r) { if (!r.ok) throw new Error('http'); return r.arrayBuffer(); })
+      .then(function (ab) { return new Promise(function (res, rej) { AC.decodeAudioData(ab, res, rej); }); })
+      .then(function (b) { BUF[url] = b; })
+      .catch(function () { BUF[url] = null; });
+  }
+  function playFallback(url) {
+    try {
+      var a = FALLBACK[url] || (FALLBACK[url] = new Audio(url));
+      a.currentTime = 0;
+      var pr = a.play();
+      if (pr && pr.catch) pr.catch(function () {});
+      return true;
+    } catch (e) { return false; }
+  }
+  function playClip(key, force) {
+    var v = SFX[key];
+    if (!v) return false;
+    var url = Array.isArray(v) ? v[Math.floor(Math.random() * v.length)] : v;
+    if (!force && Date.now() < PLAY_UNTIL) return false;
+    if (!AC) return playFallback(url);
+    var b = BUF[url];
+    if (!b) { loadBuf(url); return false; }
+    try {
+      var src = AC.createBufferSource();
+      src.buffer = b; src.connect(AC.destination); src.start(0);
+      SOURCES.push(src);
+      PLAY_UNTIL = Date.now() + b.duration * 1000 - 120;
+      src.onended = function () { var i = SOURCES.indexOf(src); if (i >= 0) SOURCES.splice(i, 1); };
+      return true;
+    } catch (e) { return false; }
+  }
+  function stopAudio() {
+    SOURCES.forEach(function (s) { try { s.stop(0); } catch (e) {} });
+    SOURCES = []; PLAY_UNTIL = 0;
+  }
+  function sayClip(text, key, force) {
+    el.commentary.textContent = text;
+    if (key && playClip(key, force)) return;
+    say(text);
+  }
+
   // ---------- commentary ----------
   var voice = null;
   function pickVoice() {
@@ -228,6 +289,10 @@
   window.__start = start;
   window.__ar = ar;
   window.__shootAt = function (x, y) { playerShoot(x, y); };
+  window.__audio = function () {
+    return { ctx: !!AC, state: AC ? AC.state : null, loaded: Object.keys(BUF).filter(function (k) { return !!BUF[k]; }),
+      failed: Object.keys(BUF).filter(function (k) { return BUF[k] === null; }), playing: SOURCES.length, until: PLAY_UNTIL };
+  };
   window.__state = function () {
     return { phase: S.phase, turn: S.turn, my: S.my, opp: S.opp, round: S.round, sudden: S.sudden,
       myKicks: S.myKicks.slice(), oppKicks: S.oppKicks.slice() };
@@ -268,14 +333,16 @@
 
   function resolve(tx, ty) {
     var inGoal = tx > G.x + 7 && tx < G.x + G.w - 7 && ty > G.y + 7 && ty < G.y + G.h - 3;
+    var nearFrame = !inGoal && (Math.abs(tx - G.x) < 16 || Math.abs(tx - (G.x + G.w)) < 16 || Math.abs(ty - G.y) < 14);
     var kp = keeperDive();
-    if (!inGoal) return { out: 'miss', keeper: kp };
+    if (!inGoal) return { out: 'miss', post: nearFrame, keeper: kp };
     var d = Math.hypot(tx - kp.x, ty - kp.y);
     return { out: d < 58 ? 'save' : 'goal', keeper: kp };
   }
 
   function playerShoot(tx, ty) {
     if (S.phase !== 'aim' || S.turn !== 'me') return false;
+    stopAudio();
     S.phase = 'flight';
     S.aim = null;
     var r = resolve(tx, ty);
@@ -319,14 +386,14 @@
     if (r.out === 'save') animateRest(S.keeper.tx + 26, G.y + G.h + 34, 320);
     else if (r.out === 'miss') animateRest(S.ball.tx, Math.min(H - 20, S.ball.ty + 26), 320);
 
-    var line;
     if (byMe) {
-      if (outcome === 'goal') line = rnd(LINES.goal);
-      else line = (r.out === 'save') ? rnd(LINES.save) : rnd(LINES.wide);
+      if (outcome === 'goal') sayClip('هدف جميل… أروع من أهداف الدون!', 'goal');
+      else if (r.out === 'save') sayClip('صدّها الحارس ببراعة!', 'save');
+      else if (r.post) sayClip('تصطدم بالعارضة!', 'post');
+      else sayClip('تسديدة خارج الشباك!', 'wide');
     } else {
-      line = outcome === 'goal' ? rnd(LINES.oppGoal) : rnd(LINES.oppMiss);
+      say(outcome === 'goal' ? rnd(LINES.oppGoal) : rnd(LINES.oppMiss));
     }
-    say(line);
     hud();
 
     // early decision / finish
@@ -362,7 +429,7 @@
     S.ball.t = 0; S.ball.tx = SPOT.x; S.ball.ty = SPOT.y; render();
     if (S.sudden) S.round = Math.max(5, Math.min(S.myKicks.length, S.oppKicks.length)) + 1;
     // alternate: me first in each round
-    if (S.myKicks.length <= S.oppKicks.length) { S.turn = 'me'; S.phase = 'aim'; hud(); say('دورك… سدد الآن', false); }
+    if (S.myKicks.length <= S.oppKicks.length) { S.turn = 'me'; S.phase = 'aim'; hud(); sayClip('يا رب كورة في الزاوية', 'preshot'); }
     else { S.turn = 'opp'; S.phase = 'flight'; hud(); say('الخصم يستعد للتسديد…', false); setTimeout(oppShoot, 900); }
   }
 
@@ -392,12 +459,15 @@
       : 'خسارة قاسية… لكن المحاولة القادمة أقرب.';
     el.endBest.textContent = 'أفضل نتيجة: ' + ar(b.goals) + ' أهداف · مرات التأهل: ' + ar(b.wins);
     el.endOverlay.classList.remove('hidden');
-    say(res === 'win' ? 'صافرة النهاية… تأهلت إلى الدور التالي!' : 'صافرة النهاية… خرجنا من البطولة.', true);
+    if (res === 'win') sayClip('شيل شيل الكاس… تأهلنا!', 'win', true);
+    else say('صافرة النهاية… خرجنا من البطولة.', true);
     hud();
   }
 
   // ---------- start / input ----------
   function start() {
+    initAudio();
+    stopAudio();
     S.phase = 'aim'; S.turn = 'me'; S.my = 0; S.opp = 0;
     S.myKicks = []; S.oppKicks = []; S.round = 1; S.sudden = false; S.aim = null;
     S.keeper.x = 200; S.keeper.y = G.y + G.h - 8; S.keeper.tx = 200; S.keeper.ty = G.y + G.h - 8; S.keeper.t = 1;
@@ -405,7 +475,8 @@
     el.startOverlay.classList.add('hidden');
     el.endOverlay.classList.add('hidden');
     hud(); render();
-    say('تبدأ ركلات الترجيح… دورك أولًا', true);
+    say('تبدأ ركلات الترجيح… دورك أولًا', false);
+    setTimeout(function () { if (S.phase === 'aim' && S.turn === 'me') sayClip('يا رب كورة في الزاوية', 'preshot'); }, 700);
   }
 
   function toLogical(ev) {
@@ -440,6 +511,10 @@
     playerShoot(tx, ty);
   });
 
+  document.addEventListener('pointerdown', function once() {
+    initAudio();
+    document.removeEventListener('pointerdown', once);
+  });
   document.getElementById('startBtn').addEventListener('click', start);
   document.getElementById('againBtn').addEventListener('click', start);
 
