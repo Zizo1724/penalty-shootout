@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>ركلات الترجيح</title>
+<meta name="theme-color" content="#0b3d33">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+  :root{
+    --deep:#072b24; --dark:#0b3d33; --green:#0f5c4a; --teal:#16b896; --teal2:#0f9e82;
+    --sand:#f2f7f5; --muted:#a9c8bf;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;height:100%;}
+  body{
+    background:radial-gradient(circle at 50% 0%, #0f5c4a 0%, #072b24 70%);
+    color:var(--sand);
+    font-family:"Segoe UI","Tahoma",system-ui,-apple-system,sans-serif;
+    display:flex;justify-content:center;align-items:flex-start;
+    min-height:100%; overflow-x:hidden;
+    -webkit-user-select:none;user-select:none;touch-action:manipulation;
+  }
+  .app{width:100%;max-width:460px;padding:10px 12px 18px;display:flex;flex-direction:column;gap:8px;}
+  h1{font-size:19px;margin:2px 0 0;text-align:center;letter-spacing:.3px;font-weight:700}
+  .sub{font-size:11.5px;color:var(--muted);text-align:center;margin:0 0 2px}
+  .score{display:flex;align-items:center;justify-content:center;gap:14px;
+    background:linear-gradient(180deg,rgba(22,184,150,.16),rgba(22,184,150,.04));
+    border:1px solid rgba(22,184,150,.28);border-radius:14px;padding:7px 10px}
+  .team{font-size:12.5px;color:var(--muted)}
+  .side{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:74px}
+  .num{font-size:26px;font-weight:800;color:#fff;line-height:1}
+  .num.mine{color:var(--teal)}
+  .dash{color:var(--muted);font-size:18px}
+  .rounds{display:flex;flex-direction:column;gap:5px;padding:0 2px}
+  .row{display:flex;align-items:center;gap:5px;justify-content:center}
+  .row .lbl{font-size:10.5px;color:var(--muted);width:38px;text-align:left}
+  .dot{width:15px;height:15px;border-radius:50%;border:1px solid rgba(255,255,255,.22);
+    display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:800;color:#07251f;background:rgba(255,255,255,.06)}
+  .dot.goal{background:var(--teal);border-color:var(--teal)}
+  .dot.miss{background:#e4572e;border-color:#e4572e}
+  .dot.now{box-shadow:0 0 0 2px rgba(22,184,150,.55)}
+  .stage{position:relative;width:100%;border-radius:16px;overflow:hidden;
+    box-shadow:0 10px 26px rgba(0,0,0,.38);background:#0a3129}
+  canvas{display:block;width:100%;height:auto;touch-action:none}
+  .commentary{min-height:44px;display:flex;align-items:center;justify-content:center;
+    text-align:center;font-size:14px;font-weight:600;padding:6px 10px;border-radius:12px;
+    background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);transition:opacity .18s}
+  .hint{font-size:11.5px;color:var(--muted);text-align:center;line-height:1.5}
+  .best{font-size:11.5px;color:var(--muted);text-align:center}
+  .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:12px;padding:18px;text-align:center;background:rgba(4,26,22,.86);backdrop-filter:blur(3px);z-index:5}
+  .overlay.hidden{display:none}
+  .overlay h2{margin:0;font-size:22px}
+  .overlay p{margin:0;font-size:13.5px;color:#cfe6df;line-height:1.65;max-width:300px}
+  .big{font-size:34px;font-weight:800;color:var(--teal);letter-spacing:2px}
+  button{font-family:inherit;font-size:15.5px;font-weight:700;color:#04241d;background:linear-gradient(180deg,#22d3a8,#12a98a);
+    border:0;border-radius:999px;padding:12px 26px;cursor:pointer;box-shadow:0 6px 16px rgba(22,184,150,.3)}
+  button:active{transform:translateY(1px)}
+  button.ghost{background:transparent;color:var(--teal);border:1px solid rgba(22,184,150,.5);box-shadow:none;font-size:14px;padding:10px 20px}
+  .fin{display:flex;gap:10px;align-items:center;justify-content:center;font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>ركلات الترجيح</h1>
+  <p class="sub">خمس تسديدات لكل فريق… والفوز يعني التأهل</p>
+
+  <div class="score">
+    <div class="side"><span class="team">أنت</span><span class="num mine" id="myScore">٠</span></div>
+    <span class="dash">–</span>
+    <div class="side"><span class="team">الخصم</span><span class="num" id="oppScore">٠</span></div>
+  </div>
+
+  <div class="rounds">
+    <div class="row"><span class="lbl">أنت</span><div id="myDots" class="row" style="gap:5px"></div></div>
+    <div class="row"><span class="lbl">الخصم</span><div id="oppDots" class="row" style="gap:5px"></div></div>
+  </div>
+
+  <div class="stage">
+    <canvas id="pitch" width="400" height="600" aria-label="ملعب ركلات الترجيح"></canvas>
+
+    <div class="overlay" id="startOverlay">
+      <h2>هل أنت مستعد؟</h2>
+      <p>اضغط على المرمى لتسدد في المكان الذي تريده، أو اسحب إصبعك للأعلى لتسديدة أقوى.</p>
+      <button id="startBtn">ابدأ الترجيح</button>
+    </div>
+
+    <div class="overlay hidden" id="endOverlay">
+      <h2 id="endTitle">انتهت المباراة</h2>
+      <div class="big" id="endScore">٠ – ٠</div>
+      <p id="endText"></p>
+      <div class="fin" id="endBest"></div>
+      <button id="againBtn">إعادة اللعب</button>
+    </div>
+  </div>
+
+  <div class="commentary" id="commentary">اضغط «ابدأ الترجيح»</div>
+  <div class="hint" id="hint">تسديدة بضغطة على المرمى، أو سحب للأعلى بقوة أكبر</div>
+  <div class="best" id="bestLine"></div>
+</div>
+<script src="game.js"></script>
+</body>
+</html>

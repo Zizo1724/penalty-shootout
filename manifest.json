@@ -1,0 +1,11 @@
+{
+  "name": "ركلات الترجيح",
+  "short_name": "ترجيح",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#072b24",
+  "theme_color": "#0b3d33",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
